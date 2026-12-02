@@ -1,0 +1,41 @@
+name: Publier Flashcards
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Installer et empaqueter les bibliothèques
+        run: |
+          npm install --no-audit --no-fund --no-save ts-fsrs@5.3.2 sql.js@1.13.0 esbuild@0.25.12
+          echo "export * from 'ts-fsrs';" > fsrs-entry.mjs
+          npx esbuild fsrs-entry.mjs --bundle --platform=browser --format=esm --outfile=vendor/fsrs.mjs
+          cp node_modules/sql.js/dist/sql-wasm.js node_modules/sql.js/dist/sql-wasm.wasm vendor/
+          cp node_modules/sql.js/LICENSE vendor/sqljs-LICENSE.txt
+          cp node_modules/ts-fsrs/LICENSE* vendor/ || true
+          mkdir -p public
+          cp index.html style.css app.js anki.js public/
+          cp -r vendor public/
+          touch public/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
+        id: deployment
